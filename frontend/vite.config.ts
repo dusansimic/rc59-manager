@@ -63,5 +63,13 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
+    setupFiles: ["src/test/setup.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "lcov"],
+      reportsDirectory: "coverage",
+      include: ["src/**"],
+      exclude: ["src/gen/**", "src/components/ui/**", "src/**/*.test.*", "src/test/**"],
+    },
   },
 });
