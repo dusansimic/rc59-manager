@@ -1,0 +1,15 @@
+mise.local.toml
+.dev/
+node_modules/
+frontend/dist/
+dist/
+# frontend build output; only .gitkeep stays tracked
+backend/internal/web/dist/*
+!backend/internal/web/dist/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+*.test
+coverage/
+frontend/test-results/
+frontend/playwright-report/

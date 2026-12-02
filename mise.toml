@@ -1,0 +1,95 @@
+min_version = "2026.1.0"
+
+[tools]
+go = "1.27"
+node = "26"
+pnpm = "12"
+buf = "1.75"
+sqlc = "1.31"
+golangci-lint = "2.15"
+"go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36"
+"go:connectrpc.com/connect/cmd/protoc-gen-connect-go" = "1.21"
+
+[env]
+# Ports, instance id and dev token come from mise.local.toml (gitignored, made by `mise run setup`).
+RCM_DB = "{{config_root}}/.dev/rc59.db"
+_.path = ["{{config_root}}/frontend/node_modules/.bin"]
+
+[tasks.setup]
+description = "Install frontend deps, pick free ports + instance id, write mise.local.toml (use -- --force to overwrite)"
+run = "bash scripts/setup.sh"
+
+[tasks.gen]
+description = "Generate Go + TS code from proto and SQL"
+run = [
+  "buf generate",
+  "cd backend && sqlc generate",
+]
+
+[tasks."dev:backend"]
+description = "Run backend in dev mode"
+dir = "backend"
+run = "go run ./cmd/rc59-manager --dev --db \"$RCM_DB\" --listen \"127.0.0.1:$RCM_PORT\" --no-open"
+
+[tasks."dev:frontend"]
+description = "Run Vite dev server (proxies /api to backend)"
+dir = "frontend"
+run = "pnpm exec vite --port \"$VITE_PORT\" --strictPort"
+
+[tasks.dev]
+description = "Run backend and frontend together"
+depends = ["dev:backend", "dev:frontend"]
+
+[tasks.fmt]
+description = "Format all code"
+run = [
+  "buf format -w",
+  "cd backend && golangci-lint fmt ./...",
+  "cd frontend && pnpm exec prettier --write src e2e playwright.config.ts",
+]
+
+[tasks.lint]
+description = "Lint proto, Go and TypeScript"
+run = [
+  "buf lint",
+  "cd backend && golangci-lint run ./...",
+  "cd frontend && pnpm exec tsc --noEmit",
+  "cd frontend && pnpm exec eslint .",
+]
+
+[tasks.test]
+description = "Run unit tests (leaves two cores free)"
+run = [
+  "cd backend && go test -p 10 ./...",
+  "cd frontend && pnpm exec vitest run",
+]
+
+[tasks."testenv:up"]
+description = "Start 3 fake classroom containers (sshd) and write .dev/testhosts.json"
+run = "bash scripts/testenv.sh up"
+
+[tasks."testenv:down"]
+description = "Remove the fake classroom containers"
+run = "bash scripts/testenv.sh down"
+
+[tasks."test:integration"]
+description = "Run integration tests against the fake classroom"
+depends = ["testenv:up"]
+dir = "backend"
+env = { RCM_TEST_HOSTS = "{{config_root}}/.dev/testhosts.json" }
+run = "go test -tags=integration -count=1 -p 10 ./..."
+
+[tasks."test:e2e"]
+description = "Run the browser flow test against the built binary and the fake classroom (first: cd frontend && pnpm exec playwright install chromium)"
+depends = ["build", "testenv:up"]
+dir = "frontend"
+run = "pnpm exec playwright test"
+
+[tasks.build]
+description = "Build frontend and static Go binary into dist/"
+run = [
+  "cd frontend && pnpm exec vite build",
+  "touch backend/internal/web/dist/.gitkeep",
+  "mkdir -p dist",
+  "cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags \"-s -w -X main.version=$(git describe --always --dirty 2>/dev/null || echo dev)\" -o ../dist/rc59-manager-linux-amd64 ./cmd/rc59-manager",
+]
