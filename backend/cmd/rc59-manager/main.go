@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -44,16 +45,7 @@ type options struct {
 }
 
 func main() {
-	var o options
-	flag.StringVar(&o.dbPath, "db", "", "database file (default $XDG_DATA_HOME/rc59-manager/rc59.db)")
-	flag.StringVar(&o.listen, "listen", defaultListen, "listen address (loopback only)")
-	flag.BoolVar(&o.noOpen, "no-open", false, "do not open the browser")
-	flag.BoolVar(&o.dev, "dev", false, "development mode (launch token from RCM_DEV_TOKEN)")
-	flag.BoolVar(&o.devSeed, "dev-seed", false, "create the TEST classroom with test hosts (development)")
-	flag.BoolVar(&o.iKnow, "i-know-what-i-am-doing", false, "allow a non-loopback --listen address")
-	flag.BoolVar(&o.showVersion, "version", false, "print the version and exit")
-	flag.Parse()
-
+	o := parseFlags(flag.CommandLine, os.Args[1:])
 	if o.showVersion {
 		fmt.Println(version)
 		return
@@ -62,6 +54,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
+}
+
+// parseFlags registers the flags on fs and parses args.
+func parseFlags(fs *flag.FlagSet, args []string) options {
+	var o options
+	fs.StringVar(&o.dbPath, "db", "", "database file (default $XDG_DATA_HOME/rc59-manager/rc59.db)")
+	fs.StringVar(&o.listen, "listen", defaultListen, "listen address (loopback only)")
+	fs.BoolVar(&o.noOpen, "no-open", false, "do not open the browser")
+	fs.BoolVar(&o.dev, "dev", false, "development mode (launch token from RCM_DEV_TOKEN)")
+	fs.BoolVar(&o.devSeed, "dev-seed", false, "create the TEST classroom with test hosts (development)")
+	fs.BoolVar(&o.iKnow, "i-know-what-i-am-doing", false, "allow a non-loopback --listen address")
+	fs.BoolVar(&o.showVersion, "version", false, "print the version and exit")
+	_ = fs.Parse(args) // the flag set decides how errors end the program
+	return o
 }
 
 // listenWithRetry listens on addr, or on one of the next portTries ports.
@@ -89,6 +95,13 @@ func listenWithRetry(addr string) (net.Listener, error) {
 }
 
 func run(o options) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runCtx(ctx, o, os.Stdout)
+}
+
+// runCtx runs the server until ctx ends or the server fails.
+func runCtx(ctx context.Context, o options, stdout io.Writer) error {
 	host, _, err := net.SplitHostPort(o.listen)
 	if err != nil {
 		return fmt.Errorf("bad --listen address: %w", err)
@@ -98,9 +111,6 @@ func run(o options) error {
 	}
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	dbPath := o.dbPath
 	if dbPath == "" {
 		if dbPath, err = db.DefaultPath(); err != nil {
@@ -168,7 +178,7 @@ func run(o options) error {
 		shown = "127.0.0.1"
 	}
 	url := fmt.Sprintf("http://%s/?t=%s", net.JoinHostPort(shown, strconv.Itoa(tcp.Port)), token)
-	fmt.Printf("rc59-manager %s\ndatabase: %s\nopen: %s\n", version, dbPath, url)
+	_, _ = fmt.Fprintf(stdout, "rc59-manager %s\ndatabase: %s\nopen: %s\n", version, dbPath, url)
 	if !o.noOpen {
 		openBrowser(url)
 	}
