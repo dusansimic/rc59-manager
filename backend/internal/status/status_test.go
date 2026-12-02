@@ -144,6 +144,17 @@ func TestOnlineToOffline(t *testing.T) {
 	}
 }
 
+func waitFor(t *testing.T, cond func() bool, format string, args ...any) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf(format, args...)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestTickerStopsWithLastSubscriber(t *testing.T) {
 	_, p := listen(t)
 	store, room, _ := setup(t, p)
@@ -162,23 +173,41 @@ func TestTickerStopsWithLastSubscriber(t *testing.T) {
 	}
 	_, b, _ := pr.Subscribe(context.Background(), room)
 	next(t, a)
-	time.Sleep(60 * time.Millisecond)
-	if dials.Load() < 3 {
-		t.Errorf("dials = %d, ticker does not run", dials.Load())
+	done := status.TickerDone(pr, room)
+	if done == nil {
+		t.Fatal("no ticker runs")
 	}
+	waitFor(t, func() bool { return dials.Load() >= 3 }, "ticker does not run: fewer than 3 dials")
+
 	a.Close()
 	if pr.Watching(room) != 1 {
 		t.Errorf("watching = %d", pr.Watching(room))
 	}
-	before := dials.Load()
-	time.Sleep(60 * time.Millisecond)
-	if dials.Load() == before {
-		t.Error("ticker stopped with one subscriber left")
+	if status.TickerDone(pr, room) != done {
+		t.Fatal("ticker changed with one subscriber left")
 	}
+	select {
+	case <-done:
+		t.Fatal("ticker stopped with one subscriber left")
+	default:
+	}
+	before := dials.Load()
+	waitFor(t, func() bool { return dials.Load() > before }, "ticker stopped with one subscriber left")
+
 	b.Close()
-	time.Sleep(30 * time.Millisecond) // a running round may finish
+	if pr.Watching(room) != 0 {
+		t.Errorf("watching = %d", pr.Watching(room))
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("ticker still runs")
+	}
+	// A round waits for its dial goroutines, so all rounds are finished now.
 	stopped := dials.Load()
-	time.Sleep(100 * time.Millisecond)
+	if status.TickerDone(pr, room) != nil {
+		t.Error("room still registered after ticker exit")
+	}
 	if dials.Load() != stopped {
 		t.Errorf("ticker still runs: %d -> %d", stopped, dials.Load())
 	}
