@@ -1,0 +1,9 @@
+set -eu
+SRC={{q .Src}}; MANAGE={{q .Manage}}
+if [ ! -e "$SRC" ] && [ ! -L "$SRC" ]; then echo "source does not exist: $SRC" >&2; exit 7; fi
+size=$(du -sk -- "$SRC" | cut -f1)
+if [ "$size" -gt {{.MaxKB}} ]; then echo "source is $size KiB, limit is {{.MaxKB}} KiB" >&2; exit 5; fi
+STAGE=$(mktemp -d /tmp/rcm.XXXXXXXX)
+cp -a -- "$SRC" "$STAGE"/
+chown -R -- "$MANAGE": "$STAGE"
+printf 'RCM_STAGE=%s\nRCM_SIZE_KB=%s\n' "$STAGE" "$size"

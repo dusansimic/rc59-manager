@@ -1,0 +1,7 @@
+set -eu
+STAGE={{q .Stage}}
+case "$STAGE" in
+  *..*) echo "refusing to remove $STAGE" >&2; exit 4 ;;
+  /tmp/rcm.*) chmod -R u+rwX -- "$STAGE" 2>/dev/null || true; rm -rf -- "$STAGE" ;;
+  *) echo "refusing to remove $STAGE" >&2; exit 4 ;;
+esac

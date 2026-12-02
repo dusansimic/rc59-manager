@@ -1,0 +1,24 @@
+set -eu
+TARGET={{q .Target}}; P={{q .Path}}
+HOME_DIR=$(getent passwd -- "$TARGET" | cut -d: -f6)
+[ -n "$HOME_DIR" ] || { echo "user $TARGET does not exist" >&2; exit 6; }
+HR=$(realpath -m -- "$HOME_DIR")
+RP=$(realpath -m -- "$P")
+[ -n "$HR" ] && [ "$HR" != / ] || { echo "unsafe home folder" >&2; exit 4; }
+case "$RP" in
+  "$HR"/*) ;;
+{{- if eq .Mode "contents"}}
+  "$HR") ;;
+{{- end}}
+  *) echo "path $RP is not inside the home folder $HR" >&2; exit 4 ;;
+esac
+[ -d "$RP" ] || { echo "folder does not exist: $RP" >&2; exit 7; }
+{{if .DryRun -}}
+echo "RCM_PATH=$RP"
+find "$RP" -mindepth 1 -maxdepth 1 | head -50
+echo "RCM_COUNT=$(find "$RP" -mindepth 1 -maxdepth 1 | wc -l)"
+{{- else if eq .Mode "contents" -}}
+find "$RP" -mindepth 1 -delete
+{{- else -}}
+rm -rf -- "$RP"
+{{- end}}

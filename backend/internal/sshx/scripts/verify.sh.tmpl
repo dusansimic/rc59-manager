@@ -1,0 +1,4 @@
+set -eu
+T={{q .Target}}
+getent passwd -- "$T" >/dev/null 2>&1 || { echo "user $T does not exist" >&2; exit 6; }
+command -v scp >/dev/null 2>&1 || { echo "scp is not installed" >&2; exit 9; }
