@@ -129,15 +129,36 @@ Tasks:
 | `gen`                     | Generate Go and TypeScript code from `proto/` and SQL (`buf`, `sqlc`).     |
 | `dev`                     | Run `dev:backend` and `dev:frontend` together.                             |
 | `fmt`                     | Format proto, Go and TypeScript code.                                      |
-| `lint`                    | Lint proto, Go and TypeScript.                                             |
+| `fmt:check`               | Check formatting without changing files.                                   |
+| `lint`                    | Lint proto, Go, TypeScript and GitHub workflows.                           |
+| `gen:check`               | Fail when generated code is older than `proto/` or SQL.                    |
 | `test`                    | Unit tests (Go and Vitest). Two cores stay free.                           |
+| `test:coverage`           | Unit tests with coverage (`backend/coverage.out`, `frontend/coverage/`).   |
 | `testenv:up` / `down`     | Start / remove the fake classroom containers.                              |
 | `test:integration`        | Go tests against the fake classroom.                                       |
-| `test:e2e`                | Browser test (Playwright) of the full flow. See below.                     |
+| `test:e2e`                | Browser tests (Playwright). See below.                                     |
 | `build`                   | Build the frontend and `dist/rc59-manager-linux-amd64`.                    |
 
 The first time you use `test:e2e`, install the browser: `cd frontend && pnpm exec playwright install chromium`.
-The test starts the built program with `--dev --dev-seed` and a new database.
+The tests start the built program with `--dev --dev-seed` and a new database. The specs in
+`frontend/e2e/` cover login, classroom and host management, navigation and the full
+push / collect / run / clean / verify flow on the fake classroom.
+
+### Tests
+
+| Kind        | Where                                      | Command                     |
+| ----------- | ------------------------------------------ | --------------------------- |
+| Go unit     | `backend/**/*_test.go`                     | `mise run test`             |
+| React unit  | `frontend/src/**/*.test.{ts,tsx}`          | `mise run test`             |
+| Integration | Go files with the `integration` build tag  | `mise run test:integration` |
+| End-to-end  | `frontend/e2e/*.spec.ts`                   | `mise run test:e2e`         |
+
+### CI
+
+`.github/workflows/ci.yml` runs on each pull request and each push to `main`. It has four jobs:
+`lint` (lint, format and generated code checks), `unit` (with coverage artifact), `integration`
+and `e2e` (Playwright report artifact on failure). All jobs use the same mise tools and tasks as
+local development (`.github/actions/setup`).
 
 Each worktree has its own ports and container names, because `mise run setup` writes random free
 ports and an instance id to `mise.local.toml` (not committed). Two worktrees can run at the same time.

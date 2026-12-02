@@ -11,5 +11,6 @@ backend/internal/web/dist/*
 *.db-shm
 *.test
 coverage/
+backend/coverage.out
 frontend/test-results/
 frontend/playwright-report/

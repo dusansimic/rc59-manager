@@ -1,0 +1,32 @@
+name: Setup
+description: Install mise tools, restore Go and pnpm caches, install frontend packages and write mise.local.toml
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@v5
+
+    - name: Find cache folders
+      id: dirs
+      shell: bash
+      run: |
+        echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+        echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "pnpm=$(cd frontend && pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v6
+      with:
+        path: |
+          ${{ steps.dirs.outputs.gomod }}
+          ${{ steps.dirs.outputs.gobuild }}
+        key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('backend/go.sum', 'mise.toml') }}
+        restore-keys: go-${{ runner.os }}-${{ github.job }}-
+
+    - uses: actions/cache@v6
+      with:
+        path: ${{ steps.dirs.outputs.pnpm }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+
+    - name: Install packages and write mise.local.toml
+      shell: bash
+      run: mise run setup
