@@ -107,7 +107,9 @@ description = "Run integration tests against the fake classroom"
 depends = ["testenv:up"]
 dir = "backend"
 env = { RCM_TEST_HOSTS = "{{config_root}}/.dev/testhosts.json" }
-run = "go test -tags=integration -count=1 -p 10 ./..."
+# -p 1: all packages share the same containers (e.g. scp makes /tmp/rcm.* stage
+# folders that the jobs tests expect to be gone), so run them one at a time.
+run = "go test -tags=integration -count=1 -p 1 ./..."
 
 [tasks."test:e2e"]
 description = "Run the browser flow test against the built binary and the fake classroom (first: cd frontend && pnpm exec playwright install chromium)"
