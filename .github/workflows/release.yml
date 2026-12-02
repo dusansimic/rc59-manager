@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "true"
+
+jobs:
+  build:
+    name: Build linux/amd64 binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      # write is needed to create the GitHub release on tag pushes
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Build
+        run: mise run build
+      - name: Check binary
+        env:
+          EXPECT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: mise run build:check
+      - name: Write checksums
+        run: mise run dist
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rc59-manager-linux-amd64
+          path: |
+            dist/rc59-manager-linux-amd64
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+      - name: Create GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          dist/rc59-manager-linux-amd64 dist/SHA256SUMS
+          --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
