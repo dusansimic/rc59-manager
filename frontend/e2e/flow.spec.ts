@@ -4,11 +4,11 @@ import { createConnection } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { login } from "./helpers";
 
 // End-to-end flow against the fake classroom (mise run testenv:up).
 
 const hostsFile = join(import.meta.dirname, "..", "..", ".dev", "testhosts.json");
-const token = process.env.RCM_DEV_TOKEN ?? "e2e-token";
 const shots = process.env.RCM_E2E_SHOTS;
 
 interface TestHosts {
@@ -67,8 +67,7 @@ test.describe("fake classroom", () => {
 
     try {
       // Open the launch link.
-      await page.goto(`/?t=${token}`);
-      await expect(page.getByRole("heading", { name: "Classrooms" })).toBeVisible();
+      await login(page);
 
       // Collect folder in a temp dir.
       const settings = await page.request.post("/api/rcm.v1.SettingsService/GetSettings", {

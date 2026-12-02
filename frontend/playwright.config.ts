@@ -13,8 +13,14 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 180_000,
   workers: 1,
-  reporter: "list",
-  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1300, height: 900 } },
+  retries: process.env.CI ? 1 : 0,
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    viewport: { width: 1300, height: 900 },
+    trace: process.env.CI ? "retain-on-failure" : "off",
+  },
   webServer: {
     command: `dist/rc59-manager-linux-amd64 --dev --dev-seed --no-open --db ${db} --listen 127.0.0.1:${port}`,
     cwd: "..",
