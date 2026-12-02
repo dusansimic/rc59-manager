@@ -85,7 +85,9 @@ func wait(t *testing.T, r *Runner, id int64) (map[string]*rcmv1.JobEvent, *rcmv1
 	t.Helper()
 	hub := r.Hub(id)
 	if hub == nil {
-		t.Fatal("no hub: job is finished already")
+		// The job can finish before the test asks for its hub. Read the
+		// saved result, like the WatchJob handler does for finished jobs.
+		return savedResult(t, r, id)
 	}
 	snap, sub, fin := hub.Subscribe()
 	last := map[string]*rcmv1.JobEvent{}
@@ -109,6 +111,39 @@ func wait(t *testing.T, r *Runner, id int64) (map[string]*rcmv1.JobEvent, *rcmv1
 		fin = f
 	}
 	return last, fin
+}
+
+// savedResult rebuilds the last host events and the finish message of a
+// finished job from the database.
+func savedResult(t *testing.T, r *Runner, id int64) (map[string]*rcmv1.JobEvent, *rcmv1.JobFinished) {
+	t.Helper()
+	ctx := context.Background()
+	var (
+		j     sqlc.Job
+		hosts []sqlc.JobHost
+	)
+	err := r.store.Read(ctx, func(q *sqlc.Queries) (err error) {
+		if j, err = q.GetJob(ctx, id); err != nil {
+			return err
+		}
+		hosts, err = q.ListJobHosts(ctx, id)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("read finished job %d: %v", id, err)
+	}
+	if j.Status == "running" {
+		t.Fatalf("job %d has no hub but is still running", id)
+	}
+	last := map[string]*rcmv1.JobEvent{}
+	for _, h := range hosts {
+		e := &rcmv1.JobEvent{JobId: id, Hostname: h.Hostname, HostId: h.HostID, State: HostStateFromDB(h.Status)}
+		if h.Error != nil {
+			e.ErrorCode, e.Message = SplitError(*h.Error)
+		}
+		last[h.Hostname] = e
+	}
+	return last, &rcmv1.JobFinished{Status: statusFromDB(j.Status)}
 }
 
 func newRunner(t *testing.T, f *fixture, fn ExecutorFunc) *Runner {
