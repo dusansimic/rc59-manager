@@ -123,5 +123,35 @@ run = [
   "cd frontend && pnpm exec vite build",
   "touch backend/internal/web/dist/.gitkeep",
   "mkdir -p dist",
-  "cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags \"-s -w -X main.version=$(git describe --always --dirty 2>/dev/null || echo dev)\" -o ../dist/rc59-manager-linux-amd64 ./cmd/rc59-manager",
+  "cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags \"-s -w -X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)\" -o ../dist/rc59-manager-linux-amd64 ./cmd/rc59-manager",
 ]
+
+[tasks."build:check"]
+description = "Check that dist/rc59-manager-linux-amd64 is static and prints its version (set EXPECT_VERSION to compare)"
+run = '''
+bin=dist/rc59-manager-linux-amd64
+info="$(file "$bin")"
+echo "$info"
+case "$info" in
+  *"statically linked"*) ;;
+  *) echo "binary is not statically linked" >&2; exit 1 ;;
+esac
+# ldd exits nonzero for a static binary, so do not trust the exit code alone.
+ldd_out="$(ldd "$bin" 2>&1 || true)"
+echo "$ldd_out"
+case "$ldd_out" in
+  *"not a dynamic executable"*|*"statically linked"*) ;;
+  *) echo "ldd reports a dynamic executable" >&2; exit 1 ;;
+esac
+got="$("$bin" -version)"
+echo "version: $got"
+if [ -n "${EXPECT_VERSION:-}" ] && [ "$got" != "$EXPECT_VERSION" ]; then
+  echo "expected version '$EXPECT_VERSION', got '$got'" >&2
+  exit 1
+fi
+'''
+
+[tasks.dist]
+description = "Write dist/SHA256SUMS for the built binary"
+dir = "dist"
+run = "sha256sum rc59-manager-linux-amd64 > SHA256SUMS"

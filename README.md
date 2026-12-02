@@ -29,15 +29,21 @@ On each student computer (target machine):
 - A target account (for example `student`). Files are pushed to its home folder.
 - `getent` (part of libc tools, it is on all common Linux systems).
 
-## Install
+## Download
 
-Copy the file `rc59-manager-linux-amd64` to the teacher PC. Make it executable:
+Get `rc59-manager-linux-amd64` and `SHA256SUMS` from the
+[GitHub Releases page](https://github.com/dusansimic/rc59-manager/releases).
+The program is a static Linux x86_64 binary. It has no dependencies.
+
+Check the file and make it executable:
 
 ```sh
+sha256sum -c SHA256SUMS
 chmod +x rc59-manager-linux-amd64
 ```
 
 No other file is needed. The web interface is inside the program.
+Then run it (see _First start_).
 
 ## First start
 
@@ -138,6 +144,8 @@ Tasks:
 | `test:integration`        | Go tests against the fake classroom.                                       |
 | `test:e2e`                | Browser tests (Playwright). See below.                                     |
 | `build`                   | Build the frontend and `dist/rc59-manager-linux-amd64`.                    |
+| `build:check`             | Check that the binary is static and prints its version.                    |
+| `dist`                    | Write `dist/SHA256SUMS` for the binary.                                    |
 
 The first time you use `test:e2e`, install the browser: `cd frontend && pnpm exec playwright install chromium`.
 The tests start the built program with `--dev --dev-seed` and a new database. The specs in
@@ -159,6 +167,21 @@ push / collect / run / clean / verify flow on the fake classroom.
 `lint` (lint, format and generated code checks), `unit` (with coverage artifact), `integration`
 and `e2e` (Playwright report artifact on failure). All jobs use the same mise tools and tasks as
 local development (`.github/actions/setup`).
+
+`.github/workflows/release.yml` is the `Build` workflow. It runs on each pull request, each push
+to `main`, each tag `v*` and by hand. It builds the static binary (`build`), checks it
+(`build:check`), writes `SHA256SUMS` (`dist`) and uploads both files as an artifact.
+
+#### Release
+
+To make a release, push a tag that starts with `v`:
+
+```sh
+git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
+```
+
+The `Build` workflow checks that the binary version is the tag name. Then it makes a GitHub
+release with the binary and `SHA256SUMS`, and writes the release notes.
 
 Each worktree has its own ports and container names, because `mise run setup` writes random free
 ports and an instance id to `mise.local.toml` (not committed). Two worktrees can run at the same time.
