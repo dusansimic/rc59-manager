@@ -7,6 +7,7 @@ pnpm = "12"
 buf = "1.75"
 sqlc = "1.31"
 golangci-lint = "2.15"
+actionlint = "1.7"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36"
 "go:connectrpc.com/connect/cmd/protoc-gen-connect-go" = "1.21"
 
@@ -49,9 +50,10 @@ run = [
 ]
 
 [tasks.lint]
-description = "Lint proto, Go and TypeScript"
+description = "Lint proto, Go, TypeScript and GitHub workflows"
 run = [
   "buf lint",
+  "actionlint",
   "cd backend && golangci-lint run ./...",
   "cd frontend && pnpm exec tsc --noEmit",
   "cd frontend && pnpm exec eslint .",
@@ -63,6 +65,34 @@ run = [
   "cd backend && go test -p 10 ./...",
   "cd frontend && pnpm exec vitest run",
 ]
+
+[tasks."test:coverage"]
+description = "Run unit tests with coverage (backend/coverage.out, frontend/coverage/)"
+run = [
+  "cd backend && go test -p 10 -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -n 1",
+  "cd frontend && pnpm exec vitest run --coverage",
+]
+
+[tasks."fmt:check"]
+description = "Check formatting without changing files"
+run = [
+  "buf format --exit-code > /dev/null",
+  "cd backend && test -z \"$(golangci-lint fmt --diff ./...)\"",
+  "cd frontend && pnpm exec prettier --check src e2e playwright.config.ts",
+]
+
+[tasks."gen:check"]
+description = "Fail when generated code differs from proto and SQL sources"
+depends = ["gen"]
+run = '''
+changes="$(git status --porcelain -- backend/internal/gen frontend/src/gen backend/internal/db/sqlc)"
+if [ -n "$changes" ]; then
+  echo "generated code is out of date, run 'mise run gen':" >&2
+  echo "$changes" >&2
+  git --no-pager diff --stat -- backend/internal/gen frontend/src/gen backend/internal/db/sqlc >&2
+  exit 1
+fi
+'''
 
 [tasks."testenv:up"]
 description = "Start 3 fake classroom containers (sshd) and write .dev/testhosts.json"
