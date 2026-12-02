@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package rcm.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Settings holds all keys of the settings table. Defaults in brackets.
+message Settings {
+  // Parallel hosts per job (8, max 32).
+  int32 concurrency = 1;
+  // SSH connect timeout in seconds (10).
+  int32 ssh_timeout_s = 2;
+  // Timeout for one host in one job, in seconds (600).
+  int32 job_timeout_s = 3;
+  // Default timeout of the exec job, in seconds (60).
+  int32 exec_timeout_s = 4;
+  // Idle time in minutes before passwords are wiped (60).
+  int32 idle_lock_min = 5;
+  // Status probe interval in seconds (15).
+  int32 status_interval_s = 6;
+  // Local folder for collected files (~/rc59-collected).
+  string collect_root = 7;
+  // Max stored output per stream in KB (64).
+  int32 output_cap_kb = 8;
+}
+
+message KnownHost {
+  // "addr:port"
+  string endpoint = 1;
+  string key_type = 2;
+  // SHA256:...
+  string fingerprint = 3;
+  google.protobuf.Timestamp first_seen = 4;
+  google.protobuf.Timestamp last_seen = 5;
+}
+
+service SettingsService {
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+  // UpdateSettings replaces all settings. The server validates the ranges.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
+  rpc ListKnownHosts(ListKnownHostsRequest) returns (ListKnownHostsResponse);
+  // ForgetKnownHost deletes the stored key ("Trust new key").
+  rpc ForgetKnownHost(ForgetKnownHostRequest) returns (ForgetKnownHostResponse);
+}
+
+message GetSettingsRequest {}
+
+message GetSettingsResponse {
+  Settings settings = 1;
+}
+
+message UpdateSettingsRequest {
+  Settings settings = 1;
+}
+
+message UpdateSettingsResponse {
+  Settings settings = 1;
+}
+
+message ListKnownHostsRequest {}
+
+message ListKnownHostsResponse {
+  repeated KnownHost known_hosts = 1;
+}
+
+message ForgetKnownHostRequest {
+  string endpoint = 1;
+}
+
+message ForgetKnownHostResponse {}

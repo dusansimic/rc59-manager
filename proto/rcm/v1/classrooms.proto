@@ -1,0 +1,233 @@
+syntax = "proto3";
+
+package rcm.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Grid positions (row, col) are 0-based. A classroom grid has
+// grid_rows x grid_cols cells (1..30 each).
+
+enum MarkKind {
+  MARK_KIND_UNSPECIFIED = 0;
+  MARK_KIND_TEACHER = 1;
+  MARK_KIND_AISLE = 2;
+  MARK_KIND_DOOR = 3;
+  MARK_KIND_LABEL = 4;
+}
+
+// LayoutMark is a non-host grid cell.
+message LayoutMark {
+  int32 row = 1;
+  int32 col = 2;
+  MarkKind kind = 3;
+  string text = 4;
+}
+
+message Host {
+  int64 id = 1;
+  int64 classroom_id = 2;
+  string hostname = 3;
+  // Optional address override (IP or host name).
+  optional string address = 4;
+  // SSH port. 22 by default.
+  int32 port = 5;
+  // Optional short label shown on the grid.
+  optional string label = 6;
+  // Not set = host is not placed on the grid.
+  optional int32 grid_row = 7;
+  optional int32 grid_col = 8;
+  bool enabled = 9;
+}
+
+message Classroom {
+  int64 id = 1;
+  string name = 2;
+  int32 grid_rows = 3;
+  int32 grid_cols = 4;
+  optional int64 manage_account_id = 5;
+  optional int64 target_account_id = 6;
+  // Path template. Supports {home}, {user}, {host}.
+  string default_dest = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  // Always set.
+  int32 host_count = 9;
+  // Only set by GetClassroom, CreateClassroom and SaveLayout.
+  repeated Host hosts = 10;
+  repeated LayoutMark marks = 11;
+}
+
+service ClassroomService {
+  // ListClassrooms returns classrooms without hosts and marks (host_count is set).
+  rpc ListClassrooms(ListClassroomsRequest) returns (ListClassroomsResponse);
+  rpc GetClassroom(GetClassroomRequest) returns (GetClassroomResponse);
+  rpc CreateClassroom(CreateClassroomRequest) returns (CreateClassroomResponse);
+  rpc UpdateClassroom(UpdateClassroomRequest) returns (UpdateClassroomResponse);
+  rpc DeleteClassroom(DeleteClassroomRequest) returns (DeleteClassroomResponse);
+  // GenerateHosts creates hosts from a name rule. With preview = true nothing is written.
+  rpc GenerateHosts(GenerateHostsRequest) returns (GenerateHostsResponse);
+  rpc CreateHost(CreateHostRequest) returns (CreateHostResponse);
+  rpc UpdateHost(UpdateHostRequest) returns (UpdateHostResponse);
+  rpc DeleteHosts(DeleteHostsRequest) returns (DeleteHostsResponse);
+  // SaveLayout replaces the grid size, all host positions and all marks in one transaction.
+  // Hosts that are not in the request become unplaced.
+  rpc SaveLayout(SaveLayoutRequest) returns (SaveLayoutResponse);
+}
+
+message ListClassroomsRequest {}
+
+message ListClassroomsResponse {
+  repeated Classroom classrooms = 1;
+}
+
+message GetClassroomRequest {
+  int64 id = 1;
+}
+
+message GetClassroomResponse {
+  Classroom classroom = 1;
+}
+
+message CreateClassroomRequest {
+  string name = 1;
+  // 0 = default (6).
+  int32 grid_rows = 2;
+  // 0 = default (6).
+  int32 grid_cols = 3;
+  optional int64 manage_account_id = 4;
+  optional int64 target_account_id = 5;
+  // Empty = default ({home}/Desktop).
+  string default_dest = 6;
+}
+
+message CreateClassroomResponse {
+  Classroom classroom = 1;
+}
+
+// UpdateClassroomRequest replaces name, accounts and default_dest.
+// The grid size changes only through SaveLayout.
+message UpdateClassroomRequest {
+  int64 id = 1;
+  string name = 2;
+  optional int64 manage_account_id = 3;
+  optional int64 target_account_id = 4;
+  string default_dest = 5;
+}
+
+message UpdateClassroomResponse {
+  Classroom classroom = 1;
+}
+
+message DeleteClassroomRequest {
+  int64 id = 1;
+}
+
+message DeleteClassroomResponse {}
+
+// SequenceSpec: hostname = prefix + number from..to, left-padded with zeros to pad digits.
+// Example: prefix "rc1", from 1, to 30, pad 2 gives rc101 .. rc130.
+// Generated hosts are not placed on the grid.
+message SequenceSpec {
+  string prefix = 1;
+  int32 from = 2;
+  int32 to = 3;
+  int32 pad = 4;
+}
+
+// RowColSpec: hostname = prefix + row digit + col digit, for every row in
+// row_from..row_to and col in col_from..col_to (each 0..9).
+// The host is placed at grid cell (row - row_from, col - col_from).
+// If the grid is too small for the cell, the grid grows (max 30).
+// If the cell holds another host or a mark, the new host stays unplaced.
+// Example: prefix "rc1", rows 1..5, cols 1..6 gives rc111 .. rc156.
+message RowColSpec {
+  string prefix = 1;
+  int32 row_from = 2;
+  int32 row_to = 3;
+  int32 col_from = 4;
+  int32 col_to = 5;
+}
+
+message GenerateHostsRequest {
+  int64 classroom_id = 1;
+  bool preview = 2;
+  oneof mode {
+    SequenceSpec sequence = 3;
+    RowColSpec row_col = 4;
+  }
+}
+
+message GeneratedHost {
+  string hostname = 1;
+  // Set only when the host is (or will be) placed on the grid.
+  optional int32 row = 2;
+  optional int32 col = 3;
+  // True when the host already exists in the classroom (skipped).
+  bool exists = 4;
+}
+
+message GenerateHostsResponse {
+  repeated GeneratedHost hosts = 1;
+  // Number of created hosts. Always 0 for preview.
+  int32 created = 2;
+  // Number of skipped (already existing) hosts.
+  int32 skipped = 3;
+  // Set when preview = false. Contains hosts and marks.
+  optional Classroom classroom = 4;
+}
+
+message CreateHostRequest {
+  int64 classroom_id = 1;
+  string hostname = 2;
+  optional string address = 3;
+  // 0 = 22.
+  int32 port = 4;
+  optional string label = 5;
+  bool enabled = 6;
+}
+
+message CreateHostResponse {
+  Host host = 1;
+}
+
+// UpdateHostRequest replaces hostname, address, port, label and enabled.
+// Position changes only through SaveLayout.
+message UpdateHostRequest {
+  int64 id = 1;
+  string hostname = 2;
+  optional string address = 3;
+  int32 port = 4;
+  optional string label = 5;
+  bool enabled = 6;
+}
+
+message UpdateHostResponse {
+  Host host = 1;
+}
+
+message DeleteHostsRequest {
+  int64 classroom_id = 1;
+  repeated int64 host_ids = 2;
+}
+
+message DeleteHostsResponse {
+  int32 deleted = 1;
+}
+
+message HostPosition {
+  int64 host_id = 1;
+  // Both not set = unplaced.
+  optional int32 row = 2;
+  optional int32 col = 3;
+}
+
+message SaveLayoutRequest {
+  int64 classroom_id = 1;
+  int32 rows = 2;
+  int32 cols = 3;
+  repeated HostPosition positions = 4;
+  repeated LayoutMark marks = 5;
+}
+
+message SaveLayoutResponse {
+  Classroom classroom = 1;
+}

@@ -1,0 +1,297 @@
+syntax = "proto3";
+
+package rcm.v1;
+
+import "google/protobuf/timestamp.proto";
+
+enum JobKind {
+  JOB_KIND_UNSPECIFIED = 0;
+  JOB_KIND_PUSH = 1;
+  JOB_KIND_COLLECT = 2;
+  JOB_KIND_EXEC = 3;
+  JOB_KIND_CLEAN = 4;
+  JOB_KIND_VERIFY = 5;
+}
+
+enum JobStatus {
+  JOB_STATUS_UNSPECIFIED = 0;
+  JOB_STATUS_RUNNING = 1;
+  JOB_STATUS_DONE = 2;
+  JOB_STATUS_FAILED = 3;
+  JOB_STATUS_CANCELLED = 4;
+}
+
+// JobHostState is the state of one host in one job.
+enum JobHostState {
+  JOB_HOST_STATE_UNSPECIFIED = 0;
+  JOB_HOST_STATE_PENDING = 1;
+  JOB_HOST_STATE_RUNNING = 2;
+  JOB_HOST_STATE_OK = 3;
+  JOB_HOST_STATE_FAILED = 4;
+  JOB_HOST_STATE_SKIPPED = 5;
+  JOB_HOST_STATE_CANCELLED = 6;
+}
+
+enum PushOwner {
+  PUSH_OWNER_UNSPECIFIED = 0; // same as TARGET
+  PUSH_OWNER_TARGET = 1;
+  PUSH_OWNER_MANAGE = 2;
+  PUSH_OWNER_ROOT = 3;
+}
+
+enum PushMode {
+  PUSH_MODE_UNSPECIFIED = 0; // same as PRESERVE
+  PUSH_MODE_PRESERVE = 1;
+  // chmod -R u=rX,go=rX
+  PUSH_MODE_READ_ONLY = 2;
+  // chmod -R u=rwX,go=
+  PUSH_MODE_PRIVATE = 3;
+  // chmod -R <custom_mode> (symbolic)
+  PUSH_MODE_CUSTOM = 4;
+}
+
+enum PushConflict {
+  PUSH_CONFLICT_UNSPECIFIED = 0; // same as OVERWRITE
+  PUSH_CONFLICT_OVERWRITE = 1;
+  // cp -n
+  PUSH_CONFLICT_SKIP = 2;
+  // check first, fail the host (exit 3)
+  PUSH_CONFLICT_FAIL = 3;
+}
+
+enum ExecRunAs {
+  EXEC_RUN_AS_UNSPECIFIED = 0; // same as MANAGE
+  EXEC_RUN_AS_MANAGE = 1;
+  EXEC_RUN_AS_ROOT = 2;
+  // sudo -u <target> -H
+  EXEC_RUN_AS_TARGET = 3;
+}
+
+enum CleanMode {
+  CLEAN_MODE_UNSPECIFIED = 0;
+  // Delete all in the folder, keep the folder.
+  CLEAN_MODE_CONTENTS = 1;
+  // Delete the folder.
+  CLEAN_MODE_FOLDER = 2;
+}
+
+message PushParams {
+  // Absolute local paths (files or folders).
+  repeated string sources = 1;
+  // Path template. Empty = classroom default_dest.
+  string dest = 2;
+  PushOwner owner = 3;
+  // Empty = primary group of the owner.
+  string group = 4;
+  PushMode mode = 5;
+  // Used when mode = PUSH_MODE_CUSTOM.
+  string custom_mode = 6;
+  PushConflict conflict = 7;
+}
+
+message CollectParams {
+  // Path template, for example {home}/Desktop/exam.
+  string source = 1;
+  // 0 = 500.
+  int32 max_mb = 2;
+}
+
+message ExecParams {
+  string command = 1;
+  ExecRunAs run_as = 2;
+  // 0 = exec_timeout_s setting.
+  int32 timeout_s = 3;
+}
+
+message CleanParams {
+  // Path template.
+  string path = 1;
+  CleanMode mode = 2;
+  // True = only list what would be deleted.
+  bool dry_run = 3;
+}
+
+message VerifyParams {}
+
+// JobParams is stored as JSON (protojson) in jobs.params_json. It has no secrets.
+message JobParams {
+  oneof params {
+    PushParams push = 1;
+    CollectParams collect = 2;
+    ExecParams exec = 3;
+    CleanParams clean = 4;
+    VerifyParams verify = 5;
+  }
+}
+
+message JobHost {
+  optional int64 host_id = 1;
+  string hostname = 2;
+  JobHostState state = 3;
+  optional int32 exit_code = 4;
+  // Error code (UNREACHABLE, AUTH_FAILED, ...). Empty when no error.
+  string error_code = 5;
+  // Human readable error text.
+  string error = 6;
+  string stdout = 7;
+  string stderr = 8;
+  int64 bytes = 9;
+  google.protobuf.Timestamp started_at = 10;
+  google.protobuf.Timestamp finished_at = 11;
+}
+
+message Job {
+  int64 id = 1;
+  JobKind kind = 2;
+  optional int64 classroom_id = 3;
+  optional int64 manage_account_id = 4;
+  optional int64 target_account_id = 5;
+  JobParams params = 6;
+  JobStatus status = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp finished_at = 9;
+  // Per host results. Set by GetJob and by the WatchJob snapshot, empty in ListJobs.
+  repeated JobHost hosts = 10;
+  // Counters. Always set.
+  int32 hosts_total = 11;
+  int32 hosts_ok = 12;
+  int32 hosts_failed = 13;
+}
+
+message JobEvent {
+  int64 job_id = 1;
+  string hostname = 2;
+  optional int64 host_id = 3;
+  JobHostState state = 4;
+  int64 bytes_done = 5;
+  int64 bytes_total = 6;
+  string message = 7;
+  string error_code = 8;
+}
+
+service JobService {
+  // Start* return FAILED_PRECONDITION with reason LOCKED when the manage password is not in memory.
+  rpc StartPush(StartPushRequest) returns (StartPushResponse);
+  rpc StartCollect(StartCollectRequest) returns (StartCollectResponse);
+  rpc StartExec(StartExecRequest) returns (StartExecResponse);
+  rpc StartClean(StartCleanRequest) returns (StartCleanResponse);
+  rpc StartVerify(StartVerifyRequest) returns (StartVerifyResponse);
+  // WatchJob sends a snapshot first, then events, then job_finished as the last message.
+  rpc WatchJob(WatchJobRequest) returns (stream WatchJobResponse);
+  rpc CancelJob(CancelJobRequest) returns (CancelJobResponse);
+  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+  rpc GetJob(GetJobRequest) returns (GetJobResponse);
+}
+
+message StartPushRequest {
+  int64 classroom_id = 1;
+  repeated int64 host_ids = 2;
+  int64 manage_account_id = 3;
+  int64 target_account_id = 4;
+  PushParams params = 5;
+}
+
+message StartPushResponse {
+  int64 job_id = 1;
+}
+
+message StartCollectRequest {
+  int64 classroom_id = 1;
+  repeated int64 host_ids = 2;
+  int64 manage_account_id = 3;
+  int64 target_account_id = 4;
+  CollectParams params = 5;
+}
+
+message StartCollectResponse {
+  int64 job_id = 1;
+}
+
+message StartExecRequest {
+  int64 classroom_id = 1;
+  repeated int64 host_ids = 2;
+  int64 manage_account_id = 3;
+  int64 target_account_id = 4;
+  ExecParams params = 5;
+}
+
+message StartExecResponse {
+  int64 job_id = 1;
+}
+
+message StartCleanRequest {
+  int64 classroom_id = 1;
+  repeated int64 host_ids = 2;
+  int64 manage_account_id = 3;
+  int64 target_account_id = 4;
+  CleanParams params = 5;
+}
+
+message StartCleanResponse {
+  int64 job_id = 1;
+}
+
+message StartVerifyRequest {
+  int64 classroom_id = 1;
+  repeated int64 host_ids = 2;
+  int64 manage_account_id = 3;
+  int64 target_account_id = 4;
+  VerifyParams params = 5;
+}
+
+message StartVerifyResponse {
+  int64 job_id = 1;
+}
+
+message WatchJobRequest {
+  int64 job_id = 1;
+}
+
+// JobSnapshot is the first message of WatchJob: the job and the latest event of every host.
+message JobSnapshot {
+  Job job = 1;
+  repeated JobEvent events = 2;
+}
+
+// JobFinished is the last message of WatchJob.
+message JobFinished {
+  JobStatus status = 1;
+  google.protobuf.Timestamp finished_at = 2;
+}
+
+message WatchJobResponse {
+  oneof message {
+    JobSnapshot snapshot = 1;
+    JobEvent event = 2;
+    JobFinished job_finished = 3;
+  }
+}
+
+message CancelJobRequest {
+  int64 job_id = 1;
+}
+
+message CancelJobResponse {}
+
+message ListJobsRequest {
+  // Not set = all classrooms.
+  optional int64 classroom_id = 1;
+  // 0 = 50, max 200.
+  int32 page_size = 2;
+  // Empty = first page (newest jobs first).
+  string page_token = 3;
+}
+
+message ListJobsResponse {
+  repeated Job jobs = 1;
+  // Empty = no more pages.
+  string next_page_token = 2;
+}
+
+message GetJobRequest {
+  int64 job_id = 1;
+}
+
+message GetJobResponse {
+  Job job = 1;
+}

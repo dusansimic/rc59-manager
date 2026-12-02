@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package rcm.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// LocalFsService browses the disk of the teacher PC.
+service LocalFsService {
+  rpc ListDir(ListDirRequest) returns (ListDirResponse);
+  rpc GetHome(GetHomeRequest) returns (GetHomeResponse);
+}
+
+message FsEntry {
+  string name = 1;
+  bool is_dir = 2;
+  bool is_symlink = 3;
+  int64 size = 4;
+  google.protobuf.Timestamp mtime = 5;
+}
+
+message ListDirRequest {
+  // Absolute path. Empty = home folder.
+  string path = 1;
+  bool show_hidden = 2;
+}
+
+message ListDirResponse {
+  // Cleaned absolute path of the listed folder.
+  string path = 1;
+  // Parent folder. Empty at the root.
+  string parent = 2;
+  // Folders first, then files, each sorted by name.
+  repeated FsEntry entries = 3;
+}
+
+message GetHomeRequest {}
+
+message GetHomeResponse {
+  string home = 1;
+}

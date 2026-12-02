@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package rcm.v1;
+
+// AccountRole tells how an account is used.
+enum AccountRole {
+  ACCOUNT_ROLE_UNSPECIFIED = 0;
+  // Teacher account used to log in over SSH (password) and run sudo.
+  ACCOUNT_ROLE_MANAGE = 1;
+  // Student account that owns the pushed files.
+  ACCOUNT_ROLE_TARGET = 2;
+}
+
+message Account {
+  int64 id = 1;
+  string label = 2;
+  string username = 3;
+  AccountRole role = 4;
+}
+
+service AccountService {
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  rpc CreateAccount(CreateAccountRequest) returns (CreateAccountResponse);
+  rpc UpdateAccount(UpdateAccountRequest) returns (UpdateAccountResponse);
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+}
+
+message ListAccountsRequest {}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+}
+
+message CreateAccountRequest {
+  string label = 1;
+  string username = 2;
+  AccountRole role = 3;
+}
+
+message CreateAccountResponse {
+  Account account = 1;
+}
+
+// UpdateAccountRequest replaces label, username and role.
+message UpdateAccountRequest {
+  int64 id = 1;
+  string label = 2;
+  string username = 3;
+  AccountRole role = 4;
+}
+
+message UpdateAccountResponse {
+  Account account = 1;
+}
+
+message DeleteAccountRequest {
+  int64 id = 1;
+}
+
+message DeleteAccountResponse {}

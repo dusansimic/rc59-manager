@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package rcm.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// AccountSession tells if the password of an account is held in memory.
+message AccountSession {
+  int64 account_id = 1;
+  bool unlocked = 2;
+  // Idle expiry time. Not set when locked.
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+service SessionService {
+  // Unlock stores the password in memory. Nothing is checked on a remote host
+  // unless verify_host_id is set.
+  rpc Unlock(UnlockRequest) returns (UnlockResponse);
+  // Lock wipes the password of one account, or of all accounts.
+  rpc Lock(LockRequest) returns (LockResponse);
+  rpc GetSessionState(GetSessionStateRequest) returns (GetSessionStateResponse);
+}
+
+message UnlockRequest {
+  int64 account_id = 1;
+  string password = 2;
+  // Optional: run one verify on this host.
+  optional int64 verify_host_id = 3;
+}
+
+message UnlockResponse {
+  repeated AccountSession sessions = 1;
+}
+
+message LockRequest {
+  // Not set = lock all accounts.
+  optional int64 account_id = 1;
+}
+
+message LockResponse {
+  repeated AccountSession sessions = 1;
+}
+
+message GetSessionStateRequest {}
+
+message GetSessionStateResponse {
+  repeated AccountSession sessions = 1;
+}

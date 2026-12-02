@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package rcm.v1;
+
+import "google/protobuf/timestamp.proto";
+
+enum HostState {
+  HOST_STATE_UNSPECIFIED = 0;
+  // Not checked yet.
+  HOST_STATE_UNKNOWN = 1;
+  HOST_STATE_ONLINE = 2;
+  HOST_STATE_OFFLINE = 3;
+}
+
+message HostStatus {
+  int64 host_id = 1;
+  HostState state = 2;
+  google.protobuf.Timestamp checked_at = 3;
+}
+
+service StatusService {
+  // WatchStatus streams a full snapshot first, then only changes.
+  rpc WatchStatus(WatchStatusRequest) returns (stream WatchStatusResponse);
+}
+
+message WatchStatusRequest {
+  int64 classroom_id = 1;
+}
+
+message WatchStatusResponse {
+  // True for the first message (all hosts).
+  bool snapshot = 1;
+  repeated HostStatus statuses = 2;
+}
