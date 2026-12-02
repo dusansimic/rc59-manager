@@ -98,15 +98,14 @@ func (p *Prober) Subscribe(ctx context.Context, classroomID int64) ([]*rcmv1.Hos
 		return nil, nil, errors.New("prober is closed")
 	}
 	r := p.rooms[classroomID]
-	if r == nil {
-		rctx, cancel := context.WithCancel(p.rootCtx)
+	var rctx context.Context
+	created := r == nil
+	if created {
+		var cancel context.CancelFunc
+		rctx, cancel = context.WithCancel(p.rootCtx)
 		r = &room{id: classroomID, cancel: cancel, done: make(chan struct{}),
 			state: map[int64]*rcmv1.HostStatus{}, subs: map[*Sub]struct{}{}}
 		p.rooms[classroomID] = r
-		p.wg.Go(func() {
-			defer close(r.done)
-			p.loop(rctx, r)
-		})
 	}
 	sub := &Sub{p: p, r: r, notify: make(chan struct{}, 1), pending: map[int64]*rcmv1.HostStatus{}}
 	r.mu.Lock()
@@ -121,6 +120,14 @@ func (p *Prober) Subscribe(ctx context.Context, classroomID int64) ([]*rcmv1.Hos
 		}
 	}
 	r.mu.Unlock()
+	// Start the ticker only after the new subscriber is registered, so the
+	// first probe round cannot broadcast before the subscriber exists.
+	if created {
+		p.wg.Go(func() {
+			defer close(r.done)
+			p.loop(rctx, r)
+		})
+	}
 	p.mu.Unlock()
 	return snap, sub, nil
 }
