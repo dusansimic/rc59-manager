@@ -4,13 +4,12 @@ STAGE={{q .Stage}}; DEST={{q .Dest}}; OWNER={{q .Owner}}
 id -u -- "$OWNER" >/dev/null 2>&1 || { echo "user $OWNER does not exist" >&2; exit 6; }
 {{if .Group}}GROUP={{q .Group}}{{else}}GROUP=$(id -gn -- "$OWNER"){{end}}
 [ -d "$STAGE" ] || { echo "stage folder is missing" >&2; exit 7; }
+{{template "dest_walk" .}}
 {{if and .FailOnConflict .TopItems -}}
 for item in {{range .TopItems}}{{q .}} {{end}}; do
   if [ -e "$DEST/$item" ] || [ -L "$DEST/$item" ]; then echo "already exists: $DEST/$item" >&2; exit 3; fi
 done
 {{end -}}
-FIRST=""; P="$DEST"
-while [ ! -d "$P" ]; do FIRST="$P"; P=$(dirname -- "$P"); done
 if [ -n "$FIRST" ]; then mkdir -p -- "$DEST"; chown -R -- "$OWNER:$GROUP" "$FIRST"; fi
 {{if .TopItems -}}
 for item in {{range .TopItems}}{{q .}} {{end}}; do

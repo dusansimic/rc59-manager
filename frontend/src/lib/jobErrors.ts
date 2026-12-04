@@ -61,6 +61,11 @@ const table: Record<string, ErrorInfo> = {
     hint: "A file already exists and the conflict mode is Fail.",
     tone: "amber",
   },
+  NOT_A_FOLDER: {
+    label: "Not a folder",
+    hint: "A part of the destination path is a file, not a folder. Remove or rename it, or pick another destination.",
+    tone: "amber",
+  },
   TIMEOUT: {
     label: "Timeout",
     hint: "The host did not finish in time.",

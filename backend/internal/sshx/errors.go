@@ -27,6 +27,7 @@ const (
 	CodeUnsafePath        Code = "UNSAFE_PATH"
 	CodeTooLarge          Code = "TOO_LARGE"
 	CodeConflict          Code = "CONFLICT"
+	CodeNotAFolder        Code = "NOT_A_FOLDER"
 	CodeTimeout           Code = "TIMEOUT"
 	CodeCancelled         Code = "CANCELLED"
 	CodeRemoteError       Code = "REMOTE_ERROR"
@@ -141,6 +142,7 @@ const (
 	ExitTooLarge    = 5
 	ExitNoTarget    = 6
 	ExitNotFound    = 7
+	ExitNotAFolder  = 8
 	ExitSCPMissing  = 9
 	maxErrTextBytes = 600
 )
@@ -165,6 +167,8 @@ func MapScriptExit(exit int, stderr string) *Error {
 		return &Error{Code: CodeTargetUserMissing, Msg: orDefault(stderr, "target user does not exist")}
 	case ExitNotFound:
 		return &Error{Code: CodeRemoteError, Msg: orDefault(stderr, "path does not exist")}
+	case ExitNotAFolder:
+		return &Error{Code: CodeNotAFolder, Msg: orDefault(stderr, "a part of the destination path is not a folder")}
 	case ExitSCPMissing:
 		return &Error{Code: CodeSCPMissing, Msg: orDefault(stderr, "scp is not installed on the host")}
 	}

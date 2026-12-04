@@ -175,6 +175,14 @@ func (o *hostOp) push() HostResult {
 	for i, s := range p.GetSources() {
 		items[i] = filepath.Base(s)
 	}
+	o.t.Report("checking destination", 0, total)
+	check, err := sshx.PushCheckScript(sshx.PushCheckParams{Dest: dest, Owner: owner})
+	if err != nil {
+		return HostResult{Err: err}
+	}
+	if err := o.sudo(check, o.t.Stdout, ""); err != nil {
+		return HostResult{Err: err}
+	}
 	o.t.Report("preparing", 0, total)
 	stage, err := sshx.MakeStage(o.ctx, o.c)
 	if err != nil {

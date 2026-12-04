@@ -12,6 +12,7 @@ const codes = [
   "UNSAFE_PATH",
   "TOO_LARGE",
   "CONFLICT",
+  "NOT_A_FOLDER",
   "TIMEOUT",
   "CANCELLED",
   "REMOTE_ERROR",
