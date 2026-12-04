@@ -1,0 +1,7 @@
+{{define "dest_walk" -}}
+FIRST=""; P="$DEST"
+while [ ! -d "$P" ]; do
+  if [ -e "$P" ] || [ -L "$P" ]; then echo "not a folder: $P" >&2; exit 8; fi
+  FIRST="$P"; P=$(dirname -- "$P")
+done
+{{- end}}

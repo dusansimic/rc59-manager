@@ -28,7 +28,7 @@ func Render(name string, data any) (string, error) {
 // PushParams are the values of the push-finalize script (spec 8.2). It runs
 // as root (sudo).
 //
-// Exit codes: 3 CONFLICT, 6 TARGET_USER_MISSING, 7 stage missing.
+// Exit codes: 3 CONFLICT, 6 TARGET_USER_MISSING, 7 stage missing, 8 NOT_A_FOLDER.
 type PushParams struct {
 	Stage          string   // /tmp/rcm.XXXX made by MakeStage
 	Dest           string   // absolute destination folder
@@ -42,6 +42,18 @@ type PushParams struct {
 
 // PushFinalizeScript renders the push-finalize script.
 func PushFinalizeScript(p PushParams) (string, error) { return Render("push_finalize", p) }
+
+// PushCheckParams are the values of the push-check script. It runs as root
+// before the upload and writes nothing.
+//
+// Exit codes: 6 TARGET_USER_MISSING, 8 NOT_A_FOLDER.
+type PushCheckParams struct {
+	Dest  string // absolute destination folder
+	Owner string // user name
+}
+
+// PushCheckScript renders the push-check script.
+func PushCheckScript(p PushCheckParams) (string, error) { return Render("push_check", p) }
 
 // CollectParams are the values of the collect-stage script. It runs as root.
 // On success it prints RCM_STAGE=<path> and RCM_SIZE_KB=<n>.

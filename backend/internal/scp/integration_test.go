@@ -356,4 +356,21 @@ func TestPushFinalize(t *testing.T) {
 	if o := sudo(t, c, env.Manage.Password, "test -e "+base+"/x && echo yes || echo no"); strings.TrimSpace(o) != "no" {
 		t.Fatalf("folder not deleted: %s", o)
 	}
+
+	// A file in the path gives NOT_A_FOLDER and the file stays as it is.
+	sudo(t, c, env.Manage.Password, "printf keep > "+base+"/blocker")
+	stageB, _ := sshx.MakeStage(ctx, c)
+	if err := scp.Send(ctx, c, []string{filepath.Join(src, "exam")}, stageB, nil); err != nil {
+		t.Fatal(err)
+	}
+	pb := params
+	pb.Stage, pb.Dest, pb.TopItems = stageB, base+"/blocker/x", []string{"exam"}
+	script, _ = sshx.PushFinalizeScript(pb)
+	if _, err := c.SudoScript(ctx, script, []byte(env.Manage.Password)); sshx.CodeOf(err) != sshx.CodeNotAFolder {
+		t.Fatalf("want NOT_A_FOLDER, got %v", err)
+	}
+	if o := sudo(t, c, env.Manage.Password, "cat "+base+"/blocker"); o != "keep" {
+		t.Fatalf("blocking file changed: %q", o)
+	}
+	_ = sshx.RemoveStage(ctx, c, stageB)
 }

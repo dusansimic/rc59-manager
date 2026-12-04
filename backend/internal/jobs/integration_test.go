@@ -323,6 +323,21 @@ func TestIntegrationPushCollectClean(t *testing.T) {
 		}
 	}
 
+	// push where a file blocks the destination path: NOT_A_FOLDER before upload
+	e.exec(t, "printf keep > /home/student/Desktop/blocker", rcmv1.ExecRunAs_EXEC_RUN_AS_ROOT)
+	_, rows, _ = e.run(t, pushReq(e, &rcmv1.PushParams{Sources: []string{demo}, Dest: "{home}/Desktop/blocker/x"}))
+	for h, r := range rows {
+		if r.Status != "failed" || !strings.HasPrefix(deref(r.Error), "NOT_A_FOLDER") {
+			t.Errorf("blocker on %s: %s %v", h, r.Status, deref(r.Error))
+		}
+	}
+	e.noStage(t)
+	for h, r := range e.exec(t, "cat /home/student/Desktop/blocker; rm -f /home/student/Desktop/blocker", rcmv1.ExecRunAs_EXEC_RUN_AS_ROOT) {
+		if deref(r.Stdout) != "keep" {
+			t.Errorf("%s: blocking file = %q", h, deref(r.Stdout))
+		}
+	}
+
 	// clean: refused at start
 	cleanReq := func(path string, mode rcmv1.CleanMode, dry bool) Request {
 		return e.request(rcmv1.JobKind_JOB_KIND_CLEAN, &rcmv1.JobParams{Params: &rcmv1.JobParams_Clean{Clean: &rcmv1.CleanParams{Path: path, Mode: mode, DryRun: dry}}})

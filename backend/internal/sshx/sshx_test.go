@@ -97,7 +97,7 @@ func TestClassifySudoStderr(t *testing.T) {
 }
 
 func TestMapScriptExit(t *testing.T) {
-	want := map[int]Code{3: CodeConflict, 4: CodeUnsafePath, 5: CodeTooLarge, 6: CodeTargetUserMissing, 7: CodeRemoteError, 9: CodeSCPMissing, 1: CodeRemoteError}
+	want := map[int]Code{3: CodeConflict, 4: CodeUnsafePath, 5: CodeTooLarge, 6: CodeTargetUserMissing, 7: CodeRemoteError, 8: CodeNotAFolder, 9: CodeSCPMissing, 1: CodeRemoteError}
 	for exit, code := range want {
 		if e := MapScriptExit(exit, "msg"); e == nil || e.Code != code {
 			t.Errorf("exit %d: %v", exit, e)
@@ -155,9 +155,10 @@ func TestTemplatesRenderNasty(t *testing.T) {
 			"push-skip": func() (string, error) {
 				return PushFinalizeScript(PushParams{Stage: s, Dest: "/d", TopItems: []string{s}, Owner: "o", Skip: true})
 			},
-			"collect": func() (string, error) { return CollectStageScript(CollectParams{Src: s, MaxKB: 10, Manage: s}) },
-			"verify":  func() (string, error) { return Render("verify", struct{ Target string }{s}) },
-			"stage":   func() (string, error) { return Render("stage_remove", struct{ Stage string }{s}) },
+			"push-check": func() (string, error) { return PushCheckScript(PushCheckParams{Dest: s, Owner: s}) },
+			"collect":    func() (string, error) { return CollectStageScript(CollectParams{Src: s, MaxKB: 10, Manage: s}) },
+			"verify":     func() (string, error) { return Render("verify", struct{ Target string }{s}) },
+			"stage":      func() (string, error) { return Render("stage_remove", struct{ Stage string }{s}) },
 		}
 		if CleanPathAllowed("/home/x/"+s) == nil {
 			scripts["clean"] = func() (string, error) {
@@ -188,7 +189,7 @@ func TestPushScriptShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"STAGE='/tmp/rcm.a'", "cp -a -- \"$STAGE/$item\" \"$DEST\"/", "for item in 'a b' 'c' ;", "GROUP=$(id -gn -- \"$OWNER\")", "chmod -R -- 'u=rX,go=rX'", "rm -rf -- \"$STAGE\"",
+		"STAGE='/tmp/rcm.a'", "exit 8", "not a folder: $P", "cp -a -- \"$STAGE/$item\" \"$DEST\"/", "for item in 'a b' 'c' ;", "GROUP=$(id -gn -- \"$OWNER\")", "chmod -R -- 'u=rX,go=rX'", "rm -rf -- \"$STAGE\"",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
@@ -196,6 +197,10 @@ func TestPushScriptShape(t *testing.T) {
 	}
 	if strings.Contains(s, "exit 3") {
 		t.Error("no conflict check unless FailOnConflict")
+	}
+	fc, _ := PushFinalizeScript(PushParams{Stage: "/tmp/rcm.a", Dest: "/d", Owner: "o", TopItems: []string{"x"}, FailOnConflict: true})
+	if w, c := strings.Index(fc, "exit 8"), strings.Index(fc, "exit 3"); w < 0 || c < 0 || w > c {
+		t.Errorf("folder check must come before conflict check:\n%s", fc)
 	}
 	s, _ = PushFinalizeScript(PushParams{Stage: "/tmp/rcm.a", Dest: "/d", Owner: "o", Skip: true, FailOnConflict: true})
 	if sk, _ := PushFinalizeScript(PushParams{Stage: "/tmp/rcm.a", Dest: "/d", Owner: "o", TopItems: []string{"x"}, Skip: true}); !strings.Contains(sk, "cp -an -- ") {

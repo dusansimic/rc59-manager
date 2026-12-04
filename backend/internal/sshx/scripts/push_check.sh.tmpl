@@ -1,0 +1,4 @@
+set -eu
+DEST={{q .Dest}}; OWNER={{q .Owner}}
+id -u -- "$OWNER" >/dev/null 2>&1 || { echo "user $OWNER does not exist" >&2; exit 6; }
+{{template "dest_walk" .}}
