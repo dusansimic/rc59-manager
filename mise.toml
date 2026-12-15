@@ -1,4 +1,4 @@
-min_version = "2026.1.0"
+min_version = "2026.10.3"
 
 [tools]
 go = "1.27"
@@ -7,7 +7,7 @@ pnpm = "12"
 buf = "1.75"
 sqlc = "1.31"
 golangci-lint = "2.15"
-actionlint = "1.7"
+jactionlint = "2.7"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36"
 "go:connectrpc.com/connect/cmd/protoc-gen-connect-go" = "1.21"
 
@@ -53,7 +53,7 @@ run = [
 description = "Lint proto, Go, TypeScript and GitHub workflows"
 run = [
   "buf lint",
-  "actionlint",
+  "jactionlint",
   "cd backend && golangci-lint run ./...",
   "cd frontend && pnpm exec tsc --noEmit",
   "cd frontend && pnpm exec eslint .",

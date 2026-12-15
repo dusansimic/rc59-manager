@@ -9,9 +9,11 @@ runs:
       id: dirs
       shell: bash
       run: |
-        echo "gomod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-        echo "gobuild=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-        echo "pnpm=$(cd frontend && pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        {
+          echo "gomod=$(go env GOMODCACHE)"
+          echo "gobuild=$(go env GOCACHE)"
+          echo "pnpm=$(cd frontend && pnpm store path --silent)"
+        } >> "$GITHUB_OUTPUT"
 
     - uses: actions/cache@v6
       with:
